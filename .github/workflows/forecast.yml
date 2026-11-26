@@ -1,0 +1,34 @@
+name: Collect astronomy forecast
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 */3 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download forecast data
+        run: |
+          mkdir -p data
+          curl -fLsS --retry 3 \
+            'https://api.open-meteo.com/v1/forecast?latitude=42.58917&longitude=-70.90306&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,cloud_cover,precipitation_probability,wind_speed_10m,visibility&timezone=America%2FNew_York' \
+            -o data/weather.json
+
+          curl -fLsS --retry 3 \
+            'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.58917&longitude=-70.90306&hourly=pm10,pm2_5,us_aqi,aerosol_optical_depth&timezone=America%2FNew_York' \
+            -o data/air-quality.json
+
+      - name: Save updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || git commit -m "Update forecast data"
+          git push
