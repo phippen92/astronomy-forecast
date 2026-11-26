@@ -25,6 +25,32 @@ jobs:
             'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.58917&longitude=-70.90306&hourly=pm10,pm2_5,us_aqi,aerosol_optical_depth&timezone=America%2FNew_York' \
             -o data/air-quality.json
 
+      - name: Collect additional atmospheric forecasts
+        run: |
+          fetch_optional() {
+            local url="$1" target="$2"
+            if curl -fLsS --retry 2 --max-time 90 "$url" -o "$target.tmp" && python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("hourly", {}).get("time")' "$target.tmp"; then
+              mv "$target.tmp" "$target"
+            else
+              rm -f "$target.tmp" "$target"
+              echo "::warning::Optional forecast unavailable: $target"
+            fi
+          }
+
+          base='https://api.open-meteo.com/v1/forecast?latitude=42.58917&longitude=-70.90306&timezone=America%2FNew_York'
+
+          fetch_optional "$base&hourly=cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_gusts_10m,wind_direction_10m" data/cloud-wind.json
+
+          fetch_optional "$base&hourly=wind_speed_250hPa,wind_speed_200hPa,relative_humidity_300hPa,relative_humidity_500hPa,relative_humidity_850hPa" data/upper-air.json
+
+          fetch_optional "$base&hourly=boundary_layer_height" data/boundary-layer.json
+
+          fetch_optional "$base&hourly=total_column_integrated_water_vapour" data/water-vapour.json
+
+          fetch_optional 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.58917&longitude=-70.90306&hourly=dust&timezone=America%2FNew_York' data/dust.json
+
+          python -c 'import datetime,json; json.dump({"collected_at_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"latitude":42.58917,"longitude":-70.90306},open("data/collection.json","w"))'
+
       - name: Save updated data
         run: |
           git config user.name "github-actions[bot]"
